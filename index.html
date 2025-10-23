@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ULSM • IT Asset & Facilities (PWA)</title>
+<meta name="theme-color" content="#0EA5E9"/>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+
+<!-- Chart.js (com fallback leve) -->
+<script>
+(function loadChart(){
+  if(window.Chart) return;
+  const cdns=[
+    "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js",
+    "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js",
+    "https://unpkg.com/chart.js@4.4.1/dist/chart.umd.min.js"
+  ];
+  (async()=>{
+    for(const src of cdns){
+      try{
+        await new Promise((res,rej)=>{
+          const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s);
+        });
+        if(window.Chart) return;
+      }catch(e){}
+    }
+    console.warn("Chart.js não carregou – gráficos omitidos.");
+  })();
+})();
+</script>
+
+<style>
+:root{
+  --bg:#0F172A; --bg2:#1E293B; --ink:#E2E8F0; --muted:#94A3B8;
+  --brand:#38BDF8; --brand2:#0EA5E9; --ok:#22C55E; --warn:#F59E0B; --bad:#EF4444;
+  --shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font-family:Segoe UI,system-ui,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+a{color:inherit}
+.shell{display:flex;min-height:100vh;overflow:hidden}
+
+/* Sidebar desktop + gaveta mobile */
+.sidebar{width:260px;background:var(--bg2);padding:18px 14px;flex-shrink:0;position:sticky;top:0;height:100vh}
+.brand{color:var(--brand);font-weight:700;margin:2px 6px 10px}
+.nav a{display:block;padding:11px 12px;color:var(--muted);text-decoration:none;border-radius:10px;margin:2px 4px}
+.nav a.active,.nav a:hover{background:var(--brand2);color:#fff}
+
+.main{flex:1;display:flex;flex-direction:column}
+.header{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:12px 14px;border-bottom:1px solid #21304a;background:rgba(30,41,59,.6);backdrop-filter:blur(6px);position:sticky;top:0;z-index:5;}
+.h-left{display:flex;align-items:center;gap:10px}
+.burger{display:none;appearance:none;border:none;background:#243349;color:#fff;border-radius:10px;padding:10px;cursor:pointer}
+.title{margin:0;font-size:16px}
+.h-right{display:flex;gap:8px;align-items:center;flex:1;justify-content:flex-end}
+.search{flex:1;max-width:420px;background:#152033;border:1px solid #334155;border-radius:10px;padding:10px;color:var(--ink)}
+.btn{background:var(--brand2);color:#fff;border:none;border-radius:10px;padding:10px 12px;cursor:pointer}
+.btn.secondary{background:#334155}
+.btn.ok{background:var(--ok)}
+.btn.warn{background:var(--warn)}
+.btn.bad{background:var(--bad)}
+
+/* Filtros desktop */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--bg2);padding:10px;border-radius:12px;margin:12px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;color:#b6c2d1}
+select,input[type=text]{background:#152033;color:var(--ink);border:1px solid #334155;border-radius:10px;padding:9px;min-width:200px}
+
+.content{padding:12px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+.card{background:var(--bg2);border-radius:12px;padding:12px}
+.card h3{margin:0 0 6px;color:#eaf1ff}
+.kpi{font-size:22px;font-weight:700}
+.kpi.ok{color:var(--ok)} .kpi.warn{color:var(--warn)} .kpi.bad{color:var(--bad)} .kpi.brand{color:var(--brand)}
+
+.tabs{display:flex;gap:8px;margin:8px 0 12px 0;flex-wrap:wrap}
+.tab{padding:8px 12px;border-radius:10px;background:#152033;border:1px solid #334155;color:var(--ink);cursor:pointer}
+.tab.active{background:var(--brand2)}
+
+.box{background:var(--bg2);border-radius:12px;padding:12px;margin-bottom:12px}
+.box h3{margin:0 0 8px}
+.chart{height:300px}
+.chart canvas{width:100%!important;height:100%!important;display:block}
+
+.table-wrap{overflow:auto;border-radius:12px}
+table{width:100%;border-collapse:collapse;background:var(--bg2)}
+th,td{padding:10px;border-bottom:1px solid #334155;text-align:left;white-space:nowrap}
+thead th{background:#cfe8ff;color:#0b1b2b}
+tbody td{color:#eaf1ff}
+.action{display:flex;gap:6px;flex-wrap:wrap}
+
+/* mobile tweaks */
+@media (max-width: 960px){
+  .sidebar{display:none}
+  .burger{display:inline-flex}
+  .cards{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width: 560px){
+  .h-right{flex-wrap:wrap;justify-content:stretch}
+  .search{min-width:0;width:100%}
+  .cards{grid-template-columns:1fr}
+  select{min-width:0}
+  .chart{height:240px}
+  .filters{display:none}
+}
+</style>
+</head>
+<body>
+<div class="shell" id="ulsmp">
+
+  <aside class="sidebar">
+    <div class="brand">ULSM</div>
+    <nav class="nav" id="nav">
+      <a href="#/dashboard" data-route="dashboard" class="active">Dashboard</a>
+      <a href="#/ativos" data-route="ativos">Ativos</a>
+      <a href="#/alertas" data-route="alertas">Alertas</a>
+      <a href="#/contratos" data-route="contratos">Contratos</a>
+      <a href="#/tickets" data-route="tickets">Tickets</a>
+      <a href="#/backoffice" data-route="backoffice">Back Office</a>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <div class="header">
+      <div class="h-left">
+        <button class="burger" id="btnBurger" aria-label="Menu">☰</button>
+        <h1 class="title" id="title">IT Asset & Facilities (ULSM)</h1>
+      </div>
+      <div class="h-right">
+        <input id="q" class="search" type="text" placeholder="Pesquisar ativos / contratos / tickets"/>
+        <button class="btn secondary" id="btnSearch">Pesquisar</button>
+        <button class="btn" id="btnPreview">Pré-visualizar</button>
+      </div>
+    </div>
+
+    <section class="filters" id="filters">
+      <div class="field"><label>Departamento</label>
+        <select id="f-dep"><option value="">Todos</option><option>TI</option><option>Financeiro</option><option>RH</option><option>Operações</option><option value="__none">Sem Departamento</option></select>
+      </div>
+      <div class="field"><label>Localização</label>
+        <select id="f-loc"><option value="">Todas</option><option>Lisboa</option><option>Porto</option><option>Faro</option><option value="__none">Sem localização</option></select>
+      </div>
+      <div class="field"><label>Categoria</label>
+        <select id="f-cat"><option value="">Todas</option><option>Hardware</option><option>Software</option><option>CI</option><option>Contrato</option></select>
+      </div>
+      <div class="field"><label>Responsável</label>
+        <select id="f-owner"><option value="">Todos</option><option>John Doe</option><option>Ana Silva</option><option>Rita Gomes</option><option>Design Team</option><option value="__none">Sem responsável</option></select>
+      </div>
+      <button class="btn ok" id="btnApply">Aplicar</button>
+      <button class="btn secondary" id="btnClear">Limpar</button>
+    </section>
+
+    <div class="content" id="view"></div>
+  </main>
+</div>
+
+<!-- Modal Pré-visualização -->
+<div class="modal-back" id="modalPreview">
+  <div class="modal">
+    <header>
+      <h3>Pré-visualização • ULSM</h3>
+      <button class="btn secondary" data-close="#modalPreview">Fechar</button>
+    </header>
+    <div class="content" id="previewContent"></div>
+    <footer>
+      <button class="btn secondary" data-close="#modalPreview">Fechar</button>
+      <button class="btn" onclick="window.print()">Imprimir</button>
+    </footer>
+  </div>
+</div>
+
+<!-- Modal Detalhe Ativo -->
+<div class="modal-back" id="modalAsset">
+  <div class="modal">
+    <header>
+      <h3 id="assetTitle">Ativo</h3>
+      <button class="btn secondary" data-close="#modalAsset">Fechar</button>
+    </header>
+    <div class="content" id="assetContent"></div>
+    <footer>
+      <button class="btn secondary" data-close="#modalAsset">Fechar</button>
+      <button class="btn ok" onclick="alert('Abrir SR (mock)')">Abrir SR</button>
+      <button class="btn warn" onclick="alert('Incidente (mock)')">Incidente</button>
+    </footer>
+  </div>
+</div>
+
+<script>
+// --- SW registration ---
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  });
+}
+
+// ---- Mock data ----
+const MOCK = {
+  ativos: [
+    {asset_tag:"EQ-001", network_identifier:"LAPTOP-123", categoria:"Hardware", sub:"Laptop", marca:"Lenovo", modelo:"X1 Carbon", fabricante:"Lenovo", dep:"TI", loc:"Lisboa", owner:"John Doe", user:"John Doe", estado:"Ativo"},
+    {asset_tag:"EQ-002", network_identifier:"WS-456", categoria:"Hardware", sub:"Workstation", marca:"HP", modelo:"EliteDesk", fabricante:"HP", dep:"Financeiro", loc:"Porto", owner:"Ana Silva", user:"Ana Silva", estado:"Ativo"},
+    {asset_tag:"EQ-003", network_identifier:"IPH-01", categoria:"Hardware", sub:"Telemóvel", marca:"Apple", modelo:"iPhone 13", fabricante:"Apple", dep:"RH", loc:"Lisboa", owner:"Rita Gomes", user:"Rita Gomes", estado:"Empréstimo"},
+    {asset_tag:"EQ-004", network_identifier:"SRV-DC01", categoria:"Hardware", sub:"Servidor", marca:"Dell", modelo:"R740", fabricante:"Dell", dep:"TI", loc:"Porto", owner:"John Doe", user:"Datacenter", estado:"Ativo"},
+    {asset_tag:"EQ-005", network_identifier:"TAB-OPS1", categoria:"Hardware", sub:"Tablet", marca:"Samsung", modelo:"Tab A", fabricante:"Samsung", dep:"Operações", loc:"Lisboa", owner:"José Lima", user:"José Lima", estado:"Reparação"},
+    {asset_tag:"EQ-006", network_identifier:"SW-ADOBE", categoria:"Software", sub:"Licença", marca:"Adobe", modelo:"Creative Cloud", fabricante:"Adobe", dep:"Operações", loc:"Faro", owner:"Design Team", user:"Design Team", estado:"Ativo"},
+    {asset_tag:"CI-001", network_identifier:"SWITCH-01", categoria:"CI", sub:"Switch", marca:"Cisco", modelo:"2960", fabricante:"Cisco", dep:"TI", loc:"Lisboa", owner:"John Doe", user:"-", estado:"Ativo"},
+    {asset_tag:"CT-9001", network_identifier:"Contrato Dell", categoria:"Contrato", sub:"Suporte HW", marca:"Dell", modelo:"", fabricante:"Dell", dep:"", loc:"", owner:"John Doe", user:"-", estado:"Stock"},
+    {asset_tag:"EQ-007", network_identifier:"LAPTOP-OPS2", categoria:"Hardware", sub:"Laptop", marca:"Lenovo", modelo:"T14", fabricante:"Lenovo", dep:"Operações", loc:"Lisboa", owner:"José Lima", user:"José Lima", estado:"Stock"},
+    {asset_tag:"EQ-008", network_identifier:"LAPTOP-TI2", categoria:"Hardware", sub:"Laptop", marca:"Lenovo", modelo:"X13", fabricante:"Lenovo", dep:"TI", loc:"Porto", owner:"John Doe", user:"John Doe", estado:"Empréstimo"},
+  ],
+  alertas: [
+    {tipo:"warn", txt:"12 licenças expiram nos próximos 15 dias."},
+    {tipo:"bad",  txt:"2 CIs com falhas críticas (monitorização)."},
+    {tipo:"warn", txt:"3 contratos a expirar este mês."}
+  ],
+  contratos: [
+    {fornecedor:"Dell", tipo:"Suporte HW", termina:"2025-11-20", valor:"€ 38.500", estado:"A expirar"},
+    {fornecedor:"Microsoft", tipo:"Licenciamento", termina:"2026-02-15", valor:"€ 120.000", estado:"OK"},
+    {fornecedor:"Kaspersky", tipo:"Antivírus", termina:"2025-12-01", valor:"€ 9.200", estado:"A expirar"}
+  ],
+  tickets: [
+    {id:"INC-1023", tipo:"Incidente", ativo:"LAPTOP-123", estado:"Aberto", data:"2025-10-01"},
+    {id:"SR-5588",  tipo:"Service Request", ativo:"SW-ADOBE", estado:"Em curso", data:"2025-10-02"},
+    {id:"PM-0007",  tipo:"Preventiva", ativo:"SRV-DC01", estado:"Planeado", data:"2025-10-10"}
+  ]
+};
+
+const $ = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>Array.from(r.querySelectorAll(s));
+let charts=[];
+
+function setActive(route){ $$('#nav a').forEach(a=>a.classList.toggle('active', a.dataset.route===route)); }
+function destroyCharts(){ charts.forEach(c=>{try{c.destroy()}catch(e){} }); charts=[]; }
+
+function getFilters(){
+  return {
+    q: $('#q').value.trim().toLowerCase(),
+    dep: $('#f-dep').value,
+    loc: $('#f-loc').value,
+    cat: $('#f-cat').value,
+    owner: $('#f-owner').value
+  };
+}
+function applyFilters(list){
+  const f=getFilters();
+  return list.filter(a=>{
+    const depOk = !f.dep || (f.dep==='__none' ? !a.dep : a.dep===f.dep);
+    const locOk = !f.loc || (f.loc==='__none' ? !a.loc : a.loc===f.loc);
+    const catOk = !f.cat || a.categoria===f.cat;
+    const ownOk = !f.owner || (f.owner==='__none' ? !a.owner : a.owner===f.owner);
+    const qOk   = !f.q || [a.asset_tag,a.network_identifier,a.marca,a.modelo,a.owner,a.user,a.dep,a.loc,a.categoria,a.sub].join(' ').toLowerCase().includes(f.q);
+    return depOk && locOk && catOk && ownOk && qOk;
+  });
+}
+
+function renderKPI(list){
+  const estados=['Ativo','Reparação','Stock','Empréstimo'];
+  const cnt = Object.fromEntries(estados.map(e=>[e, list.filter(a=>a.estado===e).length]));
+  return `
+    <div class="cards">
+      <div class="card"><h3>Ativos</h3><div class="kpi ok">${cnt['Ativo']}</div></div>
+      <div class="card"><h3>Reparação</h3><div class="kpi warn">${cnt['Reparação']}</div></div>
+      <div class="card"><h3>Stock</h3><div class="kpi brand">${cnt['Stock']}</div></div>
+      <div class="card"><h3>Empréstimo</h3><div class="kpi bad">${cnt['Empréstimo']}</div></div>
+    </div>`;
+}
+function tabsHTML(active){
+  const tabs=['Todos','Ativo','Reparação','Stock','Empréstimo'];
+  return `<div class="tabs">
+    ${tabs.map(t=>`<button class="tab ${t===active?'active':''}" data-t="${t}">${t}</button>`).join('')}
+  </div>`;
+}
+function chartsHTML(){
+  return `
+    <div class="box"><h3>Distribuição por Categoria</h3><div class="chart"><canvas id="chPie"></canvas></div></div>
+    <div class="box"><h3>Aquisição / Movimentos</h3><div class="chart"><canvas id="chLine"></canvas></div></div>`;
+}
+function alertsHTML(){
+  return `<div class="box"><h3>Alertas</h3>
+    ${MOCK.alertas.map(a=>`<div class="box" style="margin:8px 0;border-left:5px solid ${a.tipo==='bad'?'#EF4444':a.tipo==='warn'?'#F59E0B':'#38BDF8'}">${a.txt}</div>`).join('')}
+  </div>`;
+}
+function contratosHTML(){
+  return `<div class="box"><h3>Contratos</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fornecedor</th><th>Tipo</th><th>Renovação</th><th>Valor</th><th>Estado</th></tr></thead>
+      <tbody>${MOCK.contratos.map(c=>`<tr><td>${c.fornecedor}</td><td>${c.tipo}</td><td>${c.termina}</td><td>${c.valor}</td><td>${c.estado}</td></tr>`).join('')}</tbody>
+    </table></div></div>`;
+}
+function ticketsHTML(){
+  return `<div class="box"><h3>Tickets</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>ID</th><th>Tipo</th><th>Ativo</th><th>Estado</th><th>Data</th></tr></thead>
+      <tbody>${MOCK.tickets.map(t=>`<tr><td>${t.id}</td><td>${t.tipo}</td><td>${t.ativo}</td><td>${t.estado}</td><td>${t.data}</td></tr>`).join('')}</tbody>
+    </table></div></div>`;
+}
+function tableHTML(rows, title="Ativos"){
+  const head=['Etiqueta','Identificador','Categoria','Sub','Dep','Loc','Estado','Ações'];
+  return `<div class="box"><h3>${title}</h3>
+    <div class="table-wrap"><table>
+      <thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r=>`
+        <tr>
+          <td>${r.asset_tag||''}</td>
+          <td>${r.network_identifier||''}</td>
+          <td>${r.categoria||''}</td>
+          <td>${r.sub||''}</td>
+          <td>${r.dep||''}</td>
+          <td>${r.loc||''}</td>
+          <td>${r.estado||''}</td>
+          <td class="action">
+            <button class="btn"           data-act="view" data-id="${r.asset_tag}">Pré-ver</button>
+            <button class="btn secondary" data-act="sr"   data-id="${r.asset_tag}">SR</button>
+            <button class="btn warn"      data-act="inc"  data-id="${r.asset_tag}">INC</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table></div></div>`;
+}
+
+/* Páginas */
+async function renderDashboard(tab='Todos'){
+  const list = applyFilters(MOCK.ativos);
+  const filtered = (tab==='Todos') ? list : list.filter(a=>a.estado===tab);
+  $('#title').textContent = "Dashboard";
+  $('#view').innerHTML = `
+    ${renderKPI(list)}
+    ${tabsHTML(tab)}
+    ${chartsHTML()}
+    ${alertsHTML()}
+    ${contratosHTML()}
+    ${tableHTML(filtered.slice(0,20),"Atividade / Ativos")}
+    ${ticketsHTML()}
+  `;
+  $$('.tab').forEach(b=>b.addEventListener('click',()=>renderDashboard(b.dataset.t)));
+  if(window.Chart){
+    destroyCharts();
+    const cats = list.reduce((acc,a)=>{acc[a.categoria]=(acc[a.categoria]||0)+1;return acc;}, {});
+    charts.push(new Chart($('#chPie'), {
+      type:'doughnut',
+      data:{labels:Object.keys(cats),datasets:[{data:Object.values(cats),backgroundColor:['#38BDF8','#14B8A6','#FBBF24','#a78bfa']}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#E2E8F0'}}}}
+    }));
+    charts.push(new Chart($('#chLine'),{
+      type:'line',
+      data:{labels:['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],datasets:[{label:'Movimentos',data:[120,160,190,150,200,240,300,280,320,340,300,360],borderColor:'#38BDF8',tension:.2}]},
+      options:{responsive:true,maintainAspectRatio:false,scales:{x:{ticks:{color:'#E2E8F0'}},y:{ticks:{color:'#E2E8F0'}}},plugins:{legend:{labels:{color:'#E2E8F0'}}}}
+    }));
+  }
+  wireRowActions();
+}
+function renderAtivos(){
+  const list = applyFilters(MOCK.ativos);
+  $('#title').textContent="Ativos";
+  $('#view').innerHTML = `${renderKPI(list)} ${tabsHTML('Todos')} ${tableHTML(list,"Catálogo de Ativos")}`;
+  wireRowActions();
+}
+function renderAlertas(){ $('#title').textContent="Alertas";   $('#view').innerHTML = alertsHTML(); }
+function renderContratos(){ $('#title').textContent="Contratos"; $('#view').innerHTML = contratosHTML(); }
+function renderTickets(){ $('#title').textContent="Tickets";   $('#view').innerHTML = ticketsHTML(); }
+function renderBackOffice(){
+  $('#title').textContent="Back Office";
+  $('#view').innerHTML = `<div class="box"><h3>Facilities / Back Office</h3>
+    <p>Formulários de Facilities, gestão de espaços, rotinas de manutenção, etc.</p></div>`;
+}
+
+function wireRowActions(){
+  $$('#view .action .btn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      const rec = MOCK.ativos.find(a=>a.asset_tag===id);
+      if(act==='view' && rec) openAssetPreview(rec);
+      else if(act==='sr')   alert('Abrir Service Request: '+id+' (mock)');
+      else if(act==='inc')  alert('Reportar Incidente: '+id+' (mock)');
+    });
+  });
+}
+
+function openAssetPreview(a){
+  $('#assetTitle').textContent = `Pré-visualização • ${a.asset_tag}`;
+  $('#assetContent').innerHTML = `
+    <div class="cards" style="grid-template-columns:repeat(2,1fr)">
+      <div class="card"><h3>Etiqueta</h3><div class="kpi brand">${a.asset_tag}</div></div>
+      <div class="card"><h3>Identificador</h3><div class="kpi">${a.network_identifier||'-'}</div></div>
+      <div class="card"><h3>Categoria</h3><div class="kpi">${a.categoria||'-'} / ${a.sub||'-'}</div></div>
+      <div class="card"><h3>Estado</h3><div class="kpi ${a.estado==='Ativo'?'ok':a.estado==='Reparação'?'warn':(a.estado==='Empréstimo'?'bad':'brand')}">${a.estado||'-'}</div></div>
+    </div>
+    <div class="box" style="margin-top:10px">
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><th>Marca</th><td>${a.marca||'-'}</td><th>Modelo</th><td>${a.modelo||'-'}</td></tr>
+          <tr><th>Fabricante</th><td>${a.fabricante||'-'}</td><th>Responsável</th><td>${a.owner||'-'}</td></tr>
+          <tr><th>Departamento</th><td>${a.dep||'-'}</td><th>Localização</th><td>${a.loc||'-'}</td></tr>
+          <tr><th>Utilizador</th><td>${a.user||'-'}</td><th></th><td></td></tr>
+        </tbody>
+      </table></div>
+    </div>`;
+  show('#modalAsset');
+}
+
+function renderPreviewHTML(){
+  const list = applyFilters(MOCK.ativos);
+  const estados=['Ativo','Reparação','Stock','Empréstimo'];
+  const cnt = Object.fromEntries(estados.map(e=>[e, list.filter(a=>a.estado===e).length]));
+  const f = getFilters();
+  return `
+    ${renderKPI(list)}
+    <div class="box"><h3>Filtros ativos</h3>
+      <p>Departamento: <b>${f.dep||'Todos'}</b> &nbsp;|&nbsp; Localização: <b>${f.loc||'Todas'}</b> &nbsp;|&nbsp;
+         Categoria: <b>${f.cat||'Todas'}</b> &nbsp;|&nbsp; Responsável: <b>${f.owner||'Todos'}</b> &nbsp;|&nbsp;
+         Pesquisa: <b>${f.q||'—'}</b></p>
+    </div>
+    ${tableHTML(list.slice(0,20),"Pré-visualização de registos")}`;
+}
+
+function show(sel){ const m=$(sel); if(m) m.style.display='flex'; }
+function hide(sel){ const m=$(sel); if(m) m.style.display='none'; }
+
+const routes = {
+  dashboard: ()=>renderDashboard('Todos'),
+  ativos: renderAtivos,
+  alertas: renderAlertas,
+  contratos: renderContratos,
+  tickets: renderTickets,
+  backoffice: renderBackOffice
+};
+function go(){
+  destroyCharts();
+  const route = (location.hash||'#/dashboard').replace(/^#\//,'');
+  setActive(route in routes ? route : 'dashboard');
+  (routes[route]||routes.dashboard)();
+}
+window.addEventListener('hashchange', go);
+
+// Eventos
+$('#btnSearch').addEventListener('click', go);
+$('#btnPreview').addEventListener('click', ()=>{ $('#previewContent').innerHTML = renderPreviewHTML(); show('#modalPreview'); });
+$$('[data-close]').forEach(b=>b.addEventListener('click',()=> hide(b.getAttribute('data-close'))));
+
+$('#btnApply').addEventListener('click', go);
+$('#btnClear').addEventListener('click', ()=>{ ['dep','loc','cat','owner'].forEach(k=>{ const e=$('#f-'+k); if(e) e.value=''; }); $('#q').value=''; go(); });
+
+if(!location.hash) location.hash = '#/dashboard';
+go();
+</script>
+</body>
+</html>
